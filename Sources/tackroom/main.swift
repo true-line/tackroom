@@ -6,7 +6,7 @@ Moves AI harness dot folders into macOS group containers.
 
   tackroom list                 Show each harness and whether its folders are protected
   tackroom protect <harness>    Move its folders into a container and link to them
-  tackroom restore <harness>    Move its folders back
+  tackroom restore <harness>    Move its folders back, after Touch ID or your password
 
 Quit the harness before you protect or restore it.
 """
@@ -74,11 +74,16 @@ func run(_ arguments: [String]) throws {
     case ("protect", 2):
         let stable = try openStable(arguments[1])
         try stable.protect()
-        print("\(stable.harness.name) is protected. Open it and allow access when macOS asks.")
-        print("If it can't read its folder, grant access in System Settings > Privacy & Security.")
+        print("""
+        \(stable.harness.name) is protected, and can't read its folder until you give it access:
+          1. Open System Settings > Privacy & Security > Files & Folders.
+          2. Find or add \(stable.harness.name), then add this folder:
+             \(stable.container?.path ?? "")
+        """)
         if let note = stable.harness.note { print("Not covered: \(note)") }
     case ("restore", 2):
         let stable = try openStable(arguments[1])
+        try confirmOwner(reason: "move \(stable.harness.name)'s folder out of its protected container")
         try stable.restore()
         print("\(stable.harness.name) is back in your home folder and no longer protected.")
     case ("groups", 1):
@@ -92,6 +97,7 @@ func run(_ arguments: [String]) throws {
 }
 
 do {
+    try becomeResponsible()
     try run(Array(CommandLine.arguments.dropFirst()))
 } catch {
     FileHandle.standardError.write(Data("\(error)\n".utf8))

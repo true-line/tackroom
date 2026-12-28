@@ -58,7 +58,7 @@ public enum StableError: Error, Equatable, CustomStringConvertible {
 public struct Stable {
     public let harness: Harness
     let home: URL
-    let container: URL?
+    public let container: URL?
     let openBy: (URL) -> [String]
     private let fm = FileManager.default
 
