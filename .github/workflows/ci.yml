@@ -1,0 +1,27 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: swift build -c release
+      - name: Smoke test the unsigned build
+        run: |
+          bin="$(swift build -c release --show-bin-path)/tackroom"
+          otool -s __TEXT __info_plist "$bin" | grep -q __info_plist
+          "$bin" list
+          mkdir -p ~/.codex
+          if "$bin" protect codex; then echo "unsigned build should refuse"; exit 1; fi
+          test -d ~/.codex && test ! -L ~/.codex
+          if "$(dirname "$bin")/tackroom-launch"; then echo "unsigned launcher should refuse"; exit 1; fi
