@@ -13,8 +13,10 @@ tackroom restore codex
 
 Quit the harness first. After `protect`, it can't read its own folder until you give it access:
 
-- **Command line harness:** start it with `tackroom run`, which asks for Touch ID or your password each time. This works for harnesses with a native program signed by its vendor: Amp, Claude Code, Codex, Copilot, Devin, Factory, Grok, Kiro, OpenCode and Warp.
-- **App:** choose the container folder once in the app's own Open dialog. `protect` prints the path.
+- **Command line harness:** start it with `tackroom run`, which shows the full command and asks for Touch ID or your password each time. This works for harnesses with a native program signed by its vendor: Amp, Claude Code, Codex, Copilot, Devin, Factory, Grok, Kiro, OpenCode and Warp.
+- **App:** choose the container folder once in the app's own Open dialog. `protect` prints the path. If that isn't enough, also add it for the app under Files & Folders in System Settings.
+
+Don't protect Claude Code if you use it inside the Claude desktop app. The app starts it as a separate program that none of these methods reached in testing.
 
 `restore` also asks for Touch ID or your password, so a harness can't use it to undo the protection.
 

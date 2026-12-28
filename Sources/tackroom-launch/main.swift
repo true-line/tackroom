@@ -19,13 +19,19 @@ func launch(_ arguments: [String]) throws -> Int32 {
     guard try containers.url(for: harness.groupSuffix, create: false) != nil else {
         throw Failure(description: "\(harness.name) isn't protected yet. Run tackroom protect \(harness.id) first.")
     }
-    try confirmOwner(reason: "start \(harness.name) with access to its protected folder")
-
     // These make a program load code that its vendor didn't sign.
     for name in ["NODE_OPTIONS", "BUN_OPTIONS", "BUN_INSPECT", "BUN_INSPECT_PRELOAD"] { unsetenv(name) }
 
-    // Started suspended and checked while running, so the file can't be swapped after the check.
-    let child = try spawnSuspended([program.command] + arguments)
+    // Checked first, so nobody is asked to approve something that can't start.
+    let path = try find(program.command)
+    try requireSignedFile(path, by: program)
+    // The arguments decide what the harness does, so the person has to see them.
+    // Nothing is started before this: any process could resume a suspended child.
+    try confirmOwner(reason: "start \(harness.name) with access to its protected folder. "
+        + "Command: \(readable([path] + arguments))")
+
+    // Started suspended and checked again, in case the file was swapped since the first check.
+    let child = try spawnSuspended(path, [program.command] + arguments)
     do {
         try requireSigned(child, by: program)
     } catch {
@@ -44,7 +50,31 @@ func launch(_ arguments: [String]) throws -> Int32 {
     return signalNumber == 0 ? (status >> 8) & 0xff : 128 + signalNumber
 }
 
-func spawnSuspended(_ command: [String]) throws -> pid_t {
+/// The command as one short line, with a visible mark where something was left out.
+func readable(_ command: [String]) -> String {
+    let line = command.joined(separator: " ").map { $0.isNewline || $0 == "\t" ? " " : $0 }
+        .filter { character in !character.unicodeScalars.contains { $0.properties.generalCategory == .control
+            || $0.properties.generalCategory == .format } }
+    let limit = 200
+    return line.count <= limit ? String(line)
+        : String(line.prefix(limit)) + "… and \(line.count - limit) more characters"
+}
+
+/// The first executable with this name on PATH. Relative PATH entries are ignored.
+func find(_ command: String) throws -> String {
+    let folders = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
+    for folder in folders where folder.hasPrefix("/") {
+        let path = "\(folder)/\(command)"
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue,
+           FileManager.default.isExecutableFile(atPath: path) {
+            return path
+        }
+    }
+    throw Failure(description: "Couldn't find \"\(command)\" on your PATH.")
+}
+
+func spawnSuspended(_ path: String, _ command: [String]) throws -> pid_t {
     var attributes: posix_spawnattr_t?
     posix_spawnattr_init(&attributes)
     defer { posix_spawnattr_destroy(&attributes) }
@@ -52,26 +82,40 @@ func spawnSuspended(_ command: [String]) throws -> pid_t {
     var argv: [UnsafeMutablePointer<CChar>?] = command.map { strdup($0) } + [nil]
     defer { argv.forEach { free($0) } }
     var child: pid_t = 0
-    let result = posix_spawnp(&child, command[0], nil, &attributes, &argv, environ)
+    let result = posix_spawn(&child, path, nil, &attributes, &argv, environ)
     guard result == 0 else {
-        throw Failure(description: "Couldn't start \(command[0]): \(String(cString: strerror(result)))")
+        throw Failure(description: "Couldn't start \(path): \(String(cString: strerror(result)))")
     }
     return child
 }
 
+func requireSignedFile(_ path: String, by program: Program) throws {
+    let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    var code: SecStaticCode?
+    guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let file = code,
+          SecStaticCodeCheckValidity(file, [], try requirement(for: program)) == errSecSuccess
+    else { throw notSigned(program) }
+}
+
 func requireSigned(_ pid: pid_t, by program: Program) throws {
-    let text = "anchor apple generic and certificate leaf[subject.OU] = \"\(program.team)\""
-    var requirement: SecRequirement?
     var code: SecCode?
     let attributes = [kSecGuestAttributePid: pid] as CFDictionary
+    guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let running = code,
+          SecCodeCheckValidity(running, [], try requirement(for: program)) == errSecSuccess
+    else { throw notSigned(program) }
+}
+
+func requirement(for program: Program) throws -> SecRequirement {
+    let text = "anchor apple generic and certificate leaf[subject.OU] = \"\(program.team)\""
+    var requirement: SecRequirement?
     guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
-          SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess,
-          let running = code, let required = requirement,
-          SecCodeCheckValidity(running, [], required) == errSecSuccess
-    else {
-        throw Failure(description: "The \"\(program.command)\" on your PATH isn't signed by its vendor "
-            + "(team \(program.team)), so Tackroom didn't start it.")
-    }
+          let requirement else { throw notSigned(program) }
+    return requirement
+}
+
+func notSigned(_ program: Program) -> Failure {
+    Failure(description: "The \"\(program.command)\" on your PATH isn't signed by its vendor "
+        + "(team \(program.team)), so Tackroom didn't start it.")
 }
 
 do {

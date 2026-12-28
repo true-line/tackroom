@@ -38,7 +38,8 @@ public struct Harness: Sendable {
                 note: "It may also use ~/.gemini, which belongs to the gemini entry."),
         Harness(id: "claude", name: "Claude Code", folders: [".claude"],
                 program: Program(command: "claude", team: "Q6L2SF6YDW"),
-                note: "~/.claude.json and Keychain items stay where they are."),
+                note: "~/.claude.json and Keychain items stay where they are. Claude Code inside the Claude "
+                    + "desktop app can't be given access, so restore this if you use it there."),
         Harness(id: "cline", name: "Cline", folders: [".cline"]),
         Harness(id: "codex", name: "Codex", folders: [".codex"],
                 program: Program(command: "codex", team: "2DC432GLL2")),
