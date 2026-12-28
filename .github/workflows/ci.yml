@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test
-      - run: swift build -c release --product tackroom
+      - run: swift build -c release
       - name: Smoke test the unsigned build
         run: |
           bin="$(swift build -c release --show-bin-path)/tackroom"
@@ -24,3 +24,4 @@ jobs:
           mkdir -p ~/.codex
           if "$bin" protect codex; then echo "unsigned build should refuse"; exit 1; fi
           test -d ~/.codex && test ! -L ~/.codex
+          if "$(dirname "$bin")/tackroom-launch"; then echo "unsigned launcher should refuse"; exit 1; fi

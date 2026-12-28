@@ -1,16 +1,18 @@
 import Foundation
 import Security
 
-struct Failure: Error, CustomStringConvertible {
-    let description: String
+public struct Failure: Error, CustomStringConvertible {
+    public let description: String
+
+    public init(description: String) { self.description = description }
 }
 
 /// What this executable's own code signature allows.
-struct Signature {
-    let teamID: String
-    let groups: Set<String>
+public struct Signature {
+    public let teamID: String
+    public let groups: Set<String>
 
-    static func current() throws -> Signature {
+    public static func current() throws -> Signature {
         var codeRef: SecCode?
         var staticRef: SecStaticCode?
         var infoRef: CFDictionary?
@@ -31,12 +33,17 @@ struct Signature {
 }
 
 /// Finds a harness's group container.
-struct Containers {
+public struct Containers {
     let signature: Signature
     let home: URL
 
+    public init(signature: Signature, home: URL) {
+        self.signature = signature
+        self.home = home
+    }
+
     /// Returns nil if the container doesn't exist and `create` is false.
-    func url(for groupSuffix: String, create: Bool) throws -> URL? {
+    public func url(for groupSuffix: String, create: Bool) throws -> URL? {
         let group = "\(signature.teamID).\(groupSuffix)"
         guard signature.groups.contains(group) else {
             throw Failure(description: "This build isn't entitled to \(group). Run scripts/build.sh.")

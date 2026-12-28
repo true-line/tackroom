@@ -3,9 +3,9 @@ import LocalAuthentication
 
 /// Asks for Touch ID or the login password.
 ///
-/// Restore puts credentials back where anything can read them, so a harness must not be able to run
-/// it without the person at the Mac agreeing.
-func confirmOwner(reason: String) throws {
+/// Restoring and running a harness both give a program access to credentials, so another program must
+/// not be able to do either without the person at the Mac agreeing.
+public func confirmOwner(reason: String) throws {
     let context = LAContext()
     let done = DispatchSemaphore(value: 0)
     var confirmed = false
@@ -17,6 +17,6 @@ func confirmOwner(reason: String) throws {
     }
     done.wait()
     guard confirmed else {
-        throw Failure(description: "Not confirmed, so nothing was changed. \(message)")
+        throw Failure(description: "Not confirmed, so nothing was done. \(message)")
     }
 }

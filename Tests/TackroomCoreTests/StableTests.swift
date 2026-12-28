@@ -164,4 +164,10 @@ final class StableTests: XCTestCase {
         let folders = Harness.all.flatMap(\.folders)
         XCTAssertEqual(Set(folders).count, folders.count)
     }
+
+    func testProgramsHaveATeamToCheck() {
+        for program in Harness.all.compactMap(\.program) {
+            XCTAssertNotNil(program.team.range(of: "^[A-Z0-9]{10}$", options: .regularExpression), program.command)
+        }
+    }
 }

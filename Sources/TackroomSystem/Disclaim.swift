@@ -10,7 +10,7 @@ private let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
 ///
 /// Both calls are private API. The result is read back from the system, not from a flag the launcher
 /// could set, and anything unexpected stops the program.
-func becomeResponsible() throws {
+public func becomeResponsible() throws {
     typealias GetResponsible = @convention(c) (pid_t) -> pid_t
     typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32
     guard let getSymbol = dlsym(rtldDefault, "responsibility_get_pid_responsible_for_pid"),
@@ -19,10 +19,14 @@ func becomeResponsible() throws {
         throw Failure(description: "This macOS version doesn't let Tackroom separate itself from the app "
             + "that launched it. Nothing was changed.")
     }
-    if unsafeBitCast(getSymbol, to: GetResponsible.self)(getpid()) == getpid() { return }
-
-    // Only stops an endless restart. Setting it can't skip the check above.
     let marker = "TACKROOM_RESTARTED"
+    if unsafeBitCast(getSymbol, to: GetResponsible.self)(getpid()) == getpid() {
+        // Don't pass it on to a harness.
+        unsetenv(marker)
+        return
+    }
+
+    // The marker only stops an endless restart. Setting it can't skip the check above.
     guard getenv(marker) == nil else {
         throw Failure(description: "Tackroom couldn't separate itself from the app that launched it. "
             + "Nothing was changed.")

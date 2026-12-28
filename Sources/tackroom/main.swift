@@ -1,11 +1,13 @@
 import Foundation
 import TackroomCore
+import TackroomSystem
 
 let usage = """
 Moves AI harness dot folders into macOS group containers.
 
   tackroom list                 Show each harness and whether its folders are protected
   tackroom protect <harness>    Move its folders into a container and link to them
+  tackroom run <harness> [...]  Start its command with access to its folders, after Touch ID
   tackroom restore <harness>    Move its folders back, after Touch ID or your password
 
 Quit the harness before you protect or restore it.
@@ -57,14 +59,38 @@ func list() {
     }
 }
 
-func openStable(_ id: String) throws -> Stable {
+func find(_ id: String) throws -> Harness {
     guard let harness = Harness.find(id) else {
         let known = Harness.all.map(\.id).joined(separator: ", ")
         throw Failure(description: "Unknown harness \"\(id)\". Known: \(known)")
     }
+    return harness
+}
+
+func openStable(_ id: String) throws -> Stable {
+    let harness = try find(id)
     let containers = Containers(signature: try Signature.current(), home: home)
     let container = try containers.url(for: harness.groupSuffix, create: true)
     return Stable(harness: harness, home: home, container: container, openBy: processesUsing)
+}
+
+/// Replaces this process with the harness's own launcher.
+///
+/// tackroom itself can open every container, so it must never start a harness. Each launcher is signed
+/// with access to one.
+func startLauncher(_ id: String, _ arguments: [String]) throws -> Never {
+    let harness = try find(id)
+    guard harness.program != nil else {
+        throw Failure(description: "\(harness.name) has no signed command line program that Tackroom can start.")
+    }
+    guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
+        throw Failure(description: "Couldn't find Tackroom's own folder.")
+    }
+    let launcher = executable.deletingLastPathComponent()
+        .appendingPathComponent("launchers/tackroom-\(harness.id)").path
+    var argv: [UnsafeMutablePointer<CChar>?] = ([launcher] + arguments).map { strdup($0) } + [nil]
+    execv(launcher, &argv)
+    throw Failure(description: "Couldn't start \(launcher): \(String(cString: strerror(errno)))")
 }
 
 func run(_ arguments: [String]) throws {
@@ -74,11 +100,15 @@ func run(_ arguments: [String]) throws {
     case ("protect", 2):
         let stable = try openStable(arguments[1])
         try stable.protect()
+        print("\(stable.harness.name) is protected, and can't read its folder until you give it access.")
+        if let program = stable.harness.program {
+            print("""
+              Command line: start it with "tackroom run \(stable.harness.id)" instead of "\(program.command)".
+            """)
+        }
         print("""
-        \(stable.harness.name) is protected, and can't read its folder until you give it access:
-          1. Open System Settings > Privacy & Security > Files & Folders.
-          2. Find or add \(stable.harness.name), then add this folder:
-             \(stable.container?.path ?? "")
+          App: choose this folder once in the app's own Open dialog:
+               \(stable.container?.path ?? "")
         """)
         if let note = stable.harness.note { print("Not covered: \(note)") }
     case ("restore", 2):
@@ -90,6 +120,8 @@ func run(_ arguments: [String]) throws {
     case ("groups", 1):
         // Used by scripts/build.sh to write the entitlements.
         Harness.all.forEach { print($0.groupSuffix) }
+    case ("launchers", 1):
+        Harness.all.filter { $0.program != nil }.forEach { print($0.id) }
     case (nil, _), ("help", _), ("--help", _), ("-h", _):
         print(usage)
     default:
@@ -98,8 +130,12 @@ func run(_ arguments: [String]) throws {
 }
 
 do {
+    let arguments = Array(CommandLine.arguments.dropFirst())
+    if arguments.first == "run", arguments.count > 1 {
+        try startLauncher(arguments[1], Array(arguments.dropFirst(2)))
+    }
     try becomeResponsible()
-    try run(Array(CommandLine.arguments.dropFirst()))
+    try run(arguments)
 } catch {
     FileHandle.standardError.write(Data("\(error)\n".utf8))
     exit(1)
