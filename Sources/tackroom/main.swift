@@ -83,6 +83,7 @@ func run(_ arguments: [String]) throws {
         if let note = stable.harness.note { print("Not covered: \(note)") }
     case ("restore", 2):
         let stable = try openStable(arguments[1])
+        try stable.checkRestore()
         try confirmOwner(reason: "move \(stable.harness.name)'s folder out of its protected container")
         try stable.restore()
         print("\(stable.harness.name) is back in your home folder and no longer protected.")

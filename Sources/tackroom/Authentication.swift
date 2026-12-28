@@ -8,13 +8,15 @@ import LocalAuthentication
 func confirmOwner(reason: String) throws {
     let context = LAContext()
     let done = DispatchSemaphore(value: 0)
-    var failure: Error?
-    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { _, error in
-        failure = error
+    var confirmed = false
+    var message = ""
+    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, error in
+        confirmed = success
+        message = error?.localizedDescription ?? ""
         done.signal()
     }
     done.wait()
-    if let failure {
-        throw Failure(description: "Not confirmed, so nothing was changed. \(failure.localizedDescription)")
+    guard confirmed else {
+        throw Failure(description: "Not confirmed, so nothing was changed. \(message)")
     }
 }

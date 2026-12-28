@@ -121,8 +121,8 @@ public struct Stable {
         }
     }
 
-    /// Moves every stored folder back to the home directory.
-    public func restore() throws {
+    /// Throws if restore would refuse. Call it before asking the person to approve a restore.
+    public func checkRestore() throws {
         let states = harness.folders.map { ($0, state(of: $0)) }
         for (folder, state) in states {
             switch state {
@@ -135,7 +135,13 @@ public struct Stable {
         guard states.contains(where: { $0.1 == .protected || $0.1 == .unlinked }) else {
             throw StableError.nothingToDo(harness.name)
         }
+    }
 
+    /// Moves every stored folder back to the home directory.
+    public func restore() throws {
+        // Checked again here because a file can be opened while the person is approving.
+        try checkRestore()
+        let states = harness.folders.map { ($0, state(of: $0)) }
         for (folder, state) in states where state == .protected || state == .unlinked {
             guard let stored = storedURL(folder) else { continue }
             let original = homeURL(folder)

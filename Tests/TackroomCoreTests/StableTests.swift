@@ -99,6 +99,16 @@ final class StableTests: XCTestCase {
         XCTAssertEqual(stable().state(of: ".codex"), .exposed)
     }
 
+    func testRestoreRefusesAFolderInUse() throws {
+        try write("token", to: original.appendingPathComponent("auth.json"))
+        try stable().protect()
+        let busy = stable(openBy: { _ in ["42"] })
+        let expected = StableError.inUse(path: stored.path, pids: ["42"])
+        XCTAssertThrowsError(try busy.checkRestore()) { XCTAssertEqual($0 as? StableError, expected) }
+        XCTAssertThrowsError(try busy.restore()) { XCTAssertEqual($0 as? StableError, expected) }
+        XCTAssertEqual(stable().state(of: ".codex"), .protected)
+    }
+
     func testMissingFolderIsReported() {
         XCTAssertThrowsError(try stable().protect()) {
             XCTAssertEqual($0 as? StableError, .nothingToDo("Codex"))
